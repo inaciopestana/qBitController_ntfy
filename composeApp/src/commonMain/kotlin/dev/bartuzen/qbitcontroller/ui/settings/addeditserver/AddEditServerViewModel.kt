@@ -4,15 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.bartuzen.qbitcontroller.data.ServerManager
 import dev.bartuzen.qbitcontroller.model.ServerConfig
+import dev.bartuzen.qbitcontroller.network.NtfyLookup
 import dev.bartuzen.qbitcontroller.network.RequestManager
 import dev.bartuzen.qbitcontroller.network.RequestResult
 import dev.bartuzen.qbitcontroller.network.catchRequestError
-import io.ktor.client.HttpClient
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.request.get
-import io.ktor.client.request.parameter
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.isSuccess
+import dev.bartuzen.qbitcontroller.network.lookupNtfyLocalIp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -20,11 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 
 class AddEditServerViewModel(
     serverId: Int?,
@@ -109,25 +100,10 @@ class AddEditServerViewModel(
 
         _isFetchingNtfy.value = true
         val job = viewModelScope.launch {
-            val client = HttpClient { install(HttpTimeout) { requestTimeoutMillis = 15_000 } }
-            val event = try {
-                val base = topicUrl.trim().trimEnd('/')
-                val baseWithProtocol = if (base.contains("://")) base else "https://$base"
-                val response = client.get("$baseWithProtocol/json") {
-                    parameter("poll", "1")
-                    parameter("since", "all")
-                }
-                if (response.status.isSuccess()) {
-                    parseNtfyLocalIp(response.bodyAsText())?.let { Event.NtfyIpFound(it) } ?: Event.NtfyIpNotFound
-                } else {
-                    Event.NtfyFailure
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                Event.NtfyFailure
-            } finally {
-                client.close()
+            val event = when (val lookup = lookupNtfyLocalIp(topicUrl)) {
+                is NtfyLookup.Found -> Event.NtfyIpFound(lookup.ip)
+                NtfyLookup.NotFound -> Event.NtfyIpNotFound
+                NtfyLookup.Failure -> Event.NtfyFailure
             }
             eventChannel.send(event)
         }
@@ -150,22 +126,3 @@ class AddEditServerViewModel(
         data object NtfyFailure : Event()
     }
 }
-
-private val localIpRegex = Regex("""local=\s*(\d{1,3}(?:\.\d{1,3}){3})""")
-
-/**
- * ntfy's `/json?poll=1` returns one JSON object per line. Picks the newest message containing `local=<ip>`.
- */
-private fun parseNtfyLocalIp(body: String): String? = body.lineSequence()
-    .filter { it.isNotBlank() }
-    .mapNotNull { line ->
-        val obj = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return@mapNotNull null
-        if (obj["event"]?.jsonPrimitive?.contentOrNull != "message") return@mapNotNull null
-        val text = obj["message"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-        val time = obj["time"]?.jsonPrimitive?.longOrNull ?: 0L
-        localIpRegex.find(text)?.groupValues?.get(1)?.let { time to it }
-    }
-    .toList()
-    .sortedBy { it.first }
-    .lastOrNull()
-    ?.second

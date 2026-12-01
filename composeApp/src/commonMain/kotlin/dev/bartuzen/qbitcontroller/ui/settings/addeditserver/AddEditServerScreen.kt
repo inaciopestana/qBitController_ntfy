@@ -153,10 +153,14 @@ fun AddEditServerScreen(
         mutableStateOf(TextFieldValue(serverConfig?.url ?: "", TextRange(Int.MAX_VALUE)))
     }
     var ntfyUrl by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(DefaultNtfyUrl, TextRange(Int.MAX_VALUE)))
+        // new servers start with the default topic, saved servers keep what they had (empty = auto update off)
+        val initialNtfyUrl = if (serverId == null) DefaultNtfyUrl else serverConfig?.ntfyUrl ?: ""
+        mutableStateOf(TextFieldValue(initialNtfyUrl, TextRange(Int.MAX_VALUE)))
     }
     var port by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(DefaultServerPort, TextRange(Int.MAX_VALUE)))
+        mutableStateOf(
+            TextFieldValue(serverConfig?.ntfyPort?.toString() ?: DefaultServerPort, TextRange(Int.MAX_VALUE)),
+        )
     }
     var username by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(serverConfig?.username ?: "", TextRange(Int.MAX_VALUE)))
@@ -216,6 +220,8 @@ fun AddEditServerScreen(
             username = username.text.ifEmpty { null },
             password = password.text.ifEmpty { null },
             advanced = advancedSettings,
+            ntfyUrl = ntfyUrl.text.trim().ifEmpty { null },
+            ntfyPort = port.text.toIntOrNull() ?: DefaultServerPort.toInt(),
         )
     }
 

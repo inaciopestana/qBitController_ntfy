@@ -197,7 +197,58 @@ class RequestManager(
         }
     }
 
-    suspend fun <T : Any> request(serverId: Int, block: suspend (service: TorrentService) -> Response<T>) =
+    private val ntfyLocks = mutableMapOf<Int, Mutex>()
+    private val lastNtfyChecks = mutableMapOf<Int, Instant>()
+
+    /**
+     * Runs the request. If the server can't be reached and it has a ntfy topic configured, looks up the
+     * server's current IP there, updates the saved server and retries the request once.
+     */
+    suspend fun <T : Any> request(
+        serverId: Int,
+        block: suspend (service: TorrentService) -> Response<T>,
+    ): RequestResult<T> {
+        val urlBefore = serverManager.getServerOrNull(serverId)?.url
+        val result = requestOnce(serverId, block)
+
+        val isUnreachable = result is RequestResult.Error.RequestError.CannotConnect ||
+            result is RequestResult.Error.RequestError.Timeout ||
+            result is RequestResult.Error.RequestError.UnknownHost
+        if (!isUnreachable || urlBefore == null) {
+            return result
+        }
+
+        return if (refreshServerIpFromNtfy(serverId, urlBefore)) {
+            requestOnce(serverId, block)
+        } else {
+            result
+        }
+    }
+
+    private suspend fun refreshServerIpFromNtfy(serverId: Int, urlBefore: String): Boolean {
+        val lock = ntfyLocks.getOrPut(serverId) { Mutex() }
+        return lock.withLock {
+            val serverConfig = serverManager.getServerOrNull(serverId) ?: return@withLock false
+            val ntfyUrl = serverConfig.ntfyUrl?.takeIf { it.isNotBlank() } ?: return@withLock false
+
+            // another request already updated the address while this one was waiting
+            if (serverConfig.url != urlBefore) return@withLock true
+
+            val now = Clock.System.now()
+            val lastCheck = lastNtfyChecks[serverId]
+            if (lastCheck != null && now - lastCheck < 30.seconds) return@withLock false
+            lastNtfyChecks[serverId] = now
+
+            val lookup = lookupNtfyLocalIp(ntfyUrl) as? NtfyLookup.Found ?: return@withLock false
+            val newUrl = serverConfig.urlWithHost(lookup.ip)
+            if (newUrl == serverConfig.url) return@withLock false
+
+            serverManager.editServer(serverConfig.copy(url = newUrl))
+            true
+        }
+    }
+
+    private suspend fun <T : Any> requestOnce(serverId: Int, block: suspend (service: TorrentService) -> Response<T>) =
         catchRequestError(
             block = {
                 val initialLoginLock = getInitialLoginLock(serverId)

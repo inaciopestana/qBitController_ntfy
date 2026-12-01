@@ -10,9 +10,34 @@ data class ServerConfig(
     val username: String?,
     val password: String?,
     val advanced: AdvancedSettings = AdvancedSettings(),
+    val ntfyUrl: String? = null,
+    val ntfyPort: Int? = null,
 ) {
     companion object {
         val protocolRegex = Regex("^https?://")
+    }
+
+    /**
+     * Returns [url] with its host replaced by [ip]. The port is replaced by [ntfyPort] when it is set,
+     * the protocol and path are kept.
+     */
+    fun urlWithHost(ip: String): String {
+        val hasProtocol = url.contains("://")
+        val withoutProtocol = if (hasProtocol) url.substringAfter("://") else url
+        val authority = withoutProtocol.substringBefore('/')
+        val rest = withoutProtocol.substring(authority.length)
+        val port = ntfyPort?.toString() ?: authority.substringAfter(':', "").ifEmpty { null }
+
+        return buildString {
+            if (hasProtocol) {
+                append(url.substringBefore("://")).append("://")
+            }
+            append(ip)
+            if (port != null) {
+                append(':').append(port)
+            }
+            append(rest)
+        }
     }
 
     val requestUrl = buildString {
