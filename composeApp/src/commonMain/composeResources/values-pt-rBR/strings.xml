@@ -640,6 +640,11 @@
     <string name="settings_category_appearance">Aparência</string>
     <string name="settings_server_credentials">Credenciais</string>
     <string name="settings_server_url_examples">Exemplos: %1$s</string>
+    <string name="settings_server_ntfy_url">URL do ntfy</string>
+    <string name="settings_server_port">Porta</string>
+    <string name="settings_server_ntfy_fetch">Buscar IP no ntfy</string>
+    <string name="settings_server_ntfy_not_found">Nenhum IP encontrado nas mensagens do ntfy</string>
+    <string name="settings_server_ntfy_error">Não foi possível acessar o ntfy</string>
     <string name="error_invalid_interval">Deve estar entre %1$d e %2$d.</string>
     <string name="settings_server_url">URL</string>
     <string name="error_invalid_interval_optional">Deve estar entre %1$d e %2$d, ou deixar em branco para desabilitar.</string>

@@ -789,6 +789,11 @@
     <string name="settings_server_name">Name</string>
     <string name="settings_server_url">URL</string>
     <string name="settings_server_url_examples">Examples: %1$s</string>
+    <string name="settings_server_ntfy_url">ntfy URL</string>
+    <string name="settings_server_port">Port</string>
+    <string name="settings_server_ntfy_fetch">Get IP from ntfy</string>
+    <string name="settings_server_ntfy_not_found">No IP found in ntfy messages</string>
+    <string name="settings_server_ntfy_error">Could not reach ntfy</string>
     <string name="settings_server_username">Username</string>
     <string name="settings_server_password">Password</string>
     <string name="settings_server_trust_self_signed_certificates">Trust self-signed certificates</string>

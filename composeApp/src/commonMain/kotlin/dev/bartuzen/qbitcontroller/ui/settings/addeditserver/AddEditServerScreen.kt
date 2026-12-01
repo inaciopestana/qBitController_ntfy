@@ -8,6 +8,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -31,7 +32,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
@@ -106,7 +109,12 @@ import qbitcontroller.composeapp.generated.resources.settings_server_credentials
 import qbitcontroller.composeapp.generated.resources.settings_server_delete_confirm
 import qbitcontroller.composeapp.generated.resources.settings_server_invalid_url
 import qbitcontroller.composeapp.generated.resources.settings_server_name
+import qbitcontroller.composeapp.generated.resources.settings_server_ntfy_error
+import qbitcontroller.composeapp.generated.resources.settings_server_ntfy_fetch
+import qbitcontroller.composeapp.generated.resources.settings_server_ntfy_not_found
+import qbitcontroller.composeapp.generated.resources.settings_server_ntfy_url
 import qbitcontroller.composeapp.generated.resources.settings_server_password
+import qbitcontroller.composeapp.generated.resources.settings_server_port
 import qbitcontroller.composeapp.generated.resources.settings_server_server_info
 import qbitcontroller.composeapp.generated.resources.settings_server_test_configuration
 import qbitcontroller.composeapp.generated.resources.settings_server_title_add
@@ -118,6 +126,9 @@ import qbitcontroller.composeapp.generated.resources.settings_server_username
 object AddEditServerKeys {
     const val Result = "addEditServer.result"
 }
+
+private const val DefaultNtfyUrl = "https://ntfy.sh/8f2a91c4e7b603d5a12f48bc"
+private const val DefaultServerPort = "8081"
 
 @Composable
 fun AddEditServerScreen(
@@ -132,6 +143,7 @@ fun AddEditServerScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val isTesting by viewModel.isTesting.collectAsStateWithLifecycle()
+    val isFetchingNtfy by viewModel.isFetchingNtfy.collectAsStateWithLifecycle()
 
     val serverConfig = viewModel.serverConfig
     var name by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -139,6 +151,12 @@ fun AddEditServerScreen(
     }
     var url by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(serverConfig?.url ?: "", TextRange(Int.MAX_VALUE)))
+    }
+    var ntfyUrl by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(DefaultNtfyUrl, TextRange(Int.MAX_VALUE)))
+    }
+    var port by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(DefaultServerPort, TextRange(Int.MAX_VALUE)))
     }
     var username by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(serverConfig?.username ?: "", TextRange(Int.MAX_VALUE)))
@@ -213,6 +231,23 @@ fun AddEditServerScreen(
                 snackbarHostState.currentSnackbarData?.dismiss()
                 scope.launch {
                     snackbarHostState.showSnackbar(getString(Res.string.settings_server_connection_success))
+                }
+            }
+            is AddEditServerViewModel.Event.NtfyIpFound -> {
+                val newUrl = "${event.ip}:${port.text.ifBlank { DefaultServerPort }}"
+                url = TextFieldValue(newUrl, TextRange(newUrl.length))
+                urlError = null
+            }
+            AddEditServerViewModel.Event.NtfyIpNotFound -> {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                scope.launch {
+                    snackbarHostState.showSnackbar(getString(Res.string.settings_server_ntfy_not_found))
+                }
+            }
+            AddEditServerViewModel.Event.NtfyFailure -> {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                scope.launch {
+                    snackbarHostState.showSnackbar(getString(Res.string.settings_server_ntfy_error))
                 }
             }
         }
@@ -391,6 +426,79 @@ fun AddEditServerScreen(
                         .animateContentSize(),
                 )
 
+                OutlinedTextField(
+                    value = ntfyUrl,
+                    onValueChange = { ntfyUrl = it },
+                    label = {
+                        Text(
+                            text = stringResource(Res.string.settings_server_ntfy_url),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Notifications,
+                            contentDescription = null,
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    OutlinedTextField(
+                        value = port,
+                        onValueChange = { newValue ->
+                            if (newValue.text.length <= 5 && newValue.text.all { it.isDigit() }) {
+                                port = newValue
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(Res.string.settings_server_port),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            softwareKeyboardController?.hide()
+                            viewModel.fetchNtfyIp(ntfyUrl.text)
+                        },
+                        enabled = ntfyUrl.text.isNotBlank() && !isFetchingNtfy,
+                        modifier = Modifier.weight(2f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                        Text(
+                            text = stringResource(Res.string.settings_server_ntfy_fetch),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
                 HorizontalDivider(
                     modifier = Modifier
                         .padding(vertical = 8.dp)
@@ -493,7 +601,7 @@ fun AddEditServerScreen(
             }
 
             AnimatedVisibility(
-                visible = isTesting,
+                visible = isTesting || isFetchingNtfy,
                 enter = expandVertically(tween(durationMillis = 500)),
                 exit = shrinkVertically(tween(durationMillis = 500)),
             ) {

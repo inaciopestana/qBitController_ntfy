@@ -658,6 +658,11 @@
     <string name="settings_category_appearance">Aparência</string>
     <string name="settings_pure_black_dark_mode">Modo escuro total</string>
     <string name="settings_server_url_examples">Exemplos: %1$s</string>
+    <string name="settings_server_ntfy_url">URL do ntfy</string>
+    <string name="settings_server_port">Porta</string>
+    <string name="settings_server_ntfy_fetch">Buscar IP no ntfy</string>
+    <string name="settings_server_ntfy_not_found">Nenhum IP encontrado nas mensagens do ntfy</string>
+    <string name="settings_server_ntfy_error">Não foi possível acessar o ntfy</string>
     <string name="settings_server_advanced_custom_headers">Cabeçalhos personalizados</string>
     <plurals name="settings_server_advanced_custom_headers_summary">
         <item quantity="one">%1$d cabeçalho</item>
